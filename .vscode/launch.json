@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "알바 급여 지킴이",
+      "request": "launch",
+      "type": "dart"
+    }
+  ]
+}

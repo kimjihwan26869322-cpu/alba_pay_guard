@@ -1,0 +1,21 @@
+name: alba_pay_guard
+description: 알바 급여 지킴이 - 시급·주휴수당·야간수당 자동 계산 및 검증 앱
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: ^2.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
