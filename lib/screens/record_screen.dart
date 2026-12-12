@@ -9,6 +9,7 @@ import '../widgets/add_shift_sheet.dart';
 import '../widgets/screen_title.dart';
 import '../widgets/section_card.dart';
 import '../widgets/week_selector.dart';
+import '../widgets/workplace_bar.dart';
 
 /// 화면 1 · 간편함: 출퇴근 시간만 입력하면 이번 주 근무 시간이 정리된다.
 class RecordScreen extends StatelessWidget {
@@ -37,6 +38,7 @@ class RecordScreen extends StatelessWidget {
               title: '근무 기록',
               subtitle: '출퇴근 시간만 입력하세요',
             ),
+            WorkplaceBar(state: state),
             WeekSelector(state: state),
             const SizedBox(height: 12),
             _WeekSummaryCard(pay: pay),

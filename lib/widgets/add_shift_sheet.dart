@@ -5,20 +5,26 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 
-Future<void> showAddShiftSheet(BuildContext context, AppState state) {
+/// [initialDate]를 주면 그 날짜로 시작한다(달력에서 날짜를 눌러 추가할 때).
+Future<void> showAddShiftSheet(
+  BuildContext context,
+  AppState state, {
+  DateTime? initialDate,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => AddShiftSheet(state: state),
+    builder: (_) => AddShiftSheet(state: state, initialDate: initialDate),
   );
 }
 
 /// 날짜와 출퇴근 시간만 고르면 저장되는 입력 시트.
 class AddShiftSheet extends StatefulWidget {
-  const AddShiftSheet({super.key, required this.state});
+  const AddShiftSheet({super.key, required this.state, this.initialDate});
 
   final AppState state;
+  final DateTime? initialDate;
 
   @override
   State<AddShiftSheet> createState() => _AddShiftSheetState();
@@ -33,6 +39,11 @@ class _AddShiftSheetState extends State<AddShiftSheet> {
   @override
   void initState() {
     super.initState();
+    final picked = widget.initialDate;
+    if (picked != null) {
+      _date = DateTime(picked.year, picked.month, picked.day);
+      return;
+    }
     final today = DateTime.now();
     final week = widget.state.selectedWeek;
     final todayInWeek = PayCalculator.weekStartOf(today) == week;
@@ -129,6 +140,13 @@ class _AddShiftSheetState extends State<AddShiftSheet> {
                 .titleLarge
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
+          if (widget.state.workplaces.length > 1) ...[
+            const SizedBox(height: 4),
+            Text(
+              '근무지 · ${widget.state.currentWorkplace.name}',
+              style: const TextStyle(color: AppColors.textMuted),
+            ),
+          ],
           const SizedBox(height: 16),
           _PickerTile(
             icon: Icons.event,

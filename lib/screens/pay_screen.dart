@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../logic/pay_calculator.dart';
+import '../models/deduction.dart';
 import '../models/pay_settings.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -9,6 +10,7 @@ import '../widgets/screen_title.dart';
 import '../widgets/section_card.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/week_selector.dart';
+import '../widgets/workplace_bar.dart';
 
 /// 화면 2 · 정확성: 기본급·야간수당·주휴수당을 항목별로 계산해 보여 준다.
 class PayScreen extends StatelessWidget {
@@ -30,25 +32,44 @@ class PayScreen extends StatelessWidget {
             title: '예상 급여',
             subtitle: '근로기준법 기준으로 자동 계산해요',
           ),
+          WorkplaceBar(state: state),
           WeekSelector(state: state),
           const SizedBox(height: 12),
           _HeroCard(pay: pay),
           const SizedBox(height: 12),
-          _HolidayBadge(pay: pay),
+          _HolidayBadge(
+            pay: pay,
+            nudge: PayCalculator.holidayNudge(pay, settings),
+          ),
           const SizedBox(height: 12),
           _Breakdown(pay: pay, settings: settings),
           const SizedBox(height: 12),
           _SettingsTile(state: state),
+          if (state.workplaces.length == 1)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () =>
+                    showSettingsSheet(context, state, create: true),
+                icon: const Icon(Icons.add_business_outlined, size: 18),
+                label: const Text('근무지 추가 (알바가 여러 곳이라면)'),
+              ),
+            ),
           const SizedBox(height: 12),
-          _MonthCard(
-            month: month.month,
-            total: state.monthTotal(month.year, month.month),
-          ),
+          _MonthCard(state: state, year: month.year, month: month.month),
+          if (state.workplaces.length > 1) ...[
+            const SizedBox(height: 12),
+            _AllWorkplacesCard(
+              state: state,
+              year: month.year,
+              month: month.month,
+            ),
+          ],
           const SizedBox(height: 12),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '개근했다고 가정하고 계산한 예상 금액이에요. 세금·보험 공제 전 금액이며, 실제 지급액은 사업장 규정에 따라 다를 수 있어요.',
+              '개근했다고 가정하고 계산한 예상 금액이에요. 위의 주간 금액은 세금·보험 공제 전이며, 실제 지급액은 사업장 규정에 따라 다를 수 있어요.',
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ),
@@ -105,9 +126,12 @@ class _HeroCard extends StatelessWidget {
 }
 
 class _HolidayBadge extends StatelessWidget {
-  const _HolidayBadge({required this.pay});
+  const _HolidayBadge({required this.pay, this.nudge});
 
   final WeekPay pay;
+
+  /// 15시간 경계 알림. 15시간 미만인 주에만 값이 있다.
+  final HolidayNudge? nudge;
 
   @override
   Widget build(BuildContext context) {
@@ -131,9 +155,21 @@ class _HolidayBadge extends StatelessWidget {
         color: soft,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontWeight: FontWeight.w700),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            text,
+            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          ),
+          if (nudge != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '15시간을 채우면 이번 주 급여가 약 ${won(nudge!.gain)} 늘어나요 (추가 기본급 + 주휴수당)',
+              style: TextStyle(color: color, fontSize: 12),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -174,6 +210,16 @@ class _Breakdown extends StatelessWidget {
             caption: nightCaption,
             amount: pay.nightPay,
           ),
+          if (pay.overtimeMinutes > 0) ...[
+            const Divider(height: 24),
+            _LineItem(
+              label: '연장수당',
+              caption: settings.fiveOrMore
+                  ? '연장 ${formatDuration(pay.overtimeMinutes)} × 50% 가산 (하루 8시간·주 40시간 초과)'
+                  : '4인 이하 사업장이라 연장 가산이 없어요',
+              amount: pay.overtimePay,
+            ),
+          ],
           const Divider(height: 24),
           _LineItem(
             label: '주휴수당',
@@ -296,34 +342,151 @@ class _SettingsTile extends StatelessWidget {
 }
 
 class _MonthCard extends StatelessWidget {
-  const _MonthCard({required this.month, required this.total});
+  const _MonthCard({
+    required this.state,
+    required this.year,
+    required this.month,
+  });
 
+  final AppState state;
+  final int year;
   final int month;
-  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = state.monthTotal(year, month);
+    final type = state.currentWorkplace.deduction;
+    final lines = Deductions.lines(type, total);
+
+    return SectionCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$month월 예상 급여',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const Text(
+                      '월요일이 이 달에 속하는 주를 합산했어요',
+                      style:
+                          TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                won(total),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          if (lines.isNotEmpty) ...[
+            const Divider(height: 24),
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        line.label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '- ${won(line.amount)}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '공제 후 예상 입금액',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                Text(
+                  won(state.monthNet(year, month)),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.green,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '단순 계산이라 실제 공제액과 다를 수 있어요.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 근무지가 여러 곳일 때 한 달 합계를 모아 보여 준다.
+class _AllWorkplacesCard extends StatelessWidget {
+  const _AllWorkplacesCard({
+    required this.state,
+    required this.year,
+    required this.month,
+  });
+
+  final AppState state;
+  final int year;
+  final int month;
 
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$month월 예상 급여',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const Text(
-                  '월요일이 이 달에 속하는 주를 합산했어요',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-              ],
-            ),
-          ),
           Text(
-            won(total),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            '$month월 전체 근무지 합계',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Expanded(child: Text('공제 전')),
+              Text(
+                won(state.monthTotalAll(year, month)),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Expanded(child: Text('공제 후 예상 입금액')),
+              Text(
+                won(state.monthNetAll(year, month)),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.green,
+                ),
+              ),
+            ],
           ),
         ],
       ),

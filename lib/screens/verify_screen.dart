@@ -7,7 +7,9 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/screen_title.dart';
 import '../widgets/section_card.dart';
+import '../widgets/rights_kit_sheet.dart';
 import '../widgets/week_selector.dart';
+import '../widgets/workplace_bar.dart';
 
 /// 화면 3 · 권리 보호: 예상 급여와 실제 받은 급여의 차이를 한눈에 보여 준다.
 class VerifyScreen extends StatelessWidget {
@@ -28,6 +30,7 @@ class VerifyScreen extends StatelessWidget {
             title: '급여 검증',
             subtitle: '일한 만큼 받았는지 확인해요',
           ),
+          WorkplaceBar(state: state),
           WeekSelector(state: state),
           const SizedBox(height: 12),
           SectionCard(
@@ -51,7 +54,11 @@ class VerifyScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          _ResultCard(pay: pay, actual: actual),
+          _ResultCard(
+            pay: pay,
+            actual: actual,
+            onKit: () => showRightsKitSheet(context, state),
+          ),
           const SizedBox(height: 12),
           _Checklist(pay: pay),
         ],
@@ -126,10 +133,17 @@ class _ActualPayFieldState extends State<_ActualPayField> {
 }
 
 class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.pay, required this.actual});
+  const _ResultCard({
+    required this.pay,
+    required this.actual,
+    required this.onKit,
+  });
 
   final WeekPay pay;
   final int? actual;
+
+  /// 덜 받았을 때 "권리 보호 키트"를 여는 동작.
+  final VoidCallback onKit;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +188,15 @@ class _ResultCard extends StatelessWidget {
       title: '${won(-diff)} 덜 받았어요',
       body:
           '${reason ?? ''}\n사업주에게 명세서 확인을 요청해 보세요. 해결이 어려우면 고용노동부 상담센터(국번 없이 1350)에 문의할 수 있어요.',
+      action: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: onKit,
+          icon: const Icon(Icons.shield_outlined),
+          label: const Text('확인 요청 문자 만들기'),
+          style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+        ),
+      ),
     );
   }
 }
@@ -185,6 +208,7 @@ class _Notice extends StatelessWidget {
     required this.background,
     required this.title,
     required this.body,
+    this.action,
   });
 
   final IconData icon;
@@ -192,6 +216,7 @@ class _Notice extends StatelessWidget {
   final Color background;
   final String title;
   final String body;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +249,10 @@ class _Notice extends StatelessWidget {
                   body.trim(),
                   style: const TextStyle(fontSize: 13, height: 1.4),
                 ),
+                if (action != null) ...[
+                  const SizedBox(height: 12),
+                  action!,
+                ],
               ],
             ),
           ),
@@ -252,6 +281,8 @@ class _Checklist extends StatelessWidget {
           const SizedBox(height: 10),
           _CheckRow(label: '기본급', amount: pay.basePay),
           _CheckRow(label: '야간수당', amount: pay.nightPay),
+          if (pay.overtimeMinutes > 0)
+            _CheckRow(label: '연장수당', amount: pay.overtimePay),
           _CheckRow(label: '주휴수당', amount: pay.holidayPay),
         ],
       ),
