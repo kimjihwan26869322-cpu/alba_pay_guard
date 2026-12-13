@@ -7,6 +7,8 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # 주차별 실습 프로젝트는 각 폴더에서 따로 분석한다
+    - 과제/**
 
 linter:
   rules:
